@@ -635,7 +635,7 @@ function addCard(file){
   items.push(it); wire(it); it.q(".remove-item").addEventListener("click",()=>{if(it.busy)return;it.cancelled=true;if(it.url)URL.revokeObjectURL(it.url);if(it.q(".after").src?.startsWith("blob:"))URL.revokeObjectURL(it.q(".after").src);const at=items.indexOf(it);if(at>=0)items.splice(at,1);it.li.remove();updateQueue();}); updateQueue(); return it;
 }
 function say(it, text, cls){ const e = it.q(".status"); e.textContent = text; e.className = "status " + (cls || ""); updateQueue(); }
-function bar(it, p){ it.q(".track").hidden = p == null; it.q(".track i").style.width = Math.round((p || 0) * 100) + "%"; }
+function bar(it, p){ if (p != null) document.title = Math.round(p * 100) + "% · Star Remover"; it.q(".track").hidden = p == null; it.q(".track i").style.width = Math.round((p || 0) * 100) + "%"; }
 const copyOf = (src, w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(src, 0, 0, w, h); return c; };
 
 const count = P => P.stamps.length + P.stars.filter((T, n) => !T.seed.dir && !(T.tr.size === 0 && P.stars.some((o, m) => m !== n && [...T.all].some(([i, p]) => { const q = o.all.get(i); return q && Math.hypot(q.cx - p.cx, q.cy - p.cy) < 30 * q.k + 12; })))).length; // pieces of one star count once
@@ -644,7 +644,7 @@ async function work(it, hint, play){
   try {
     if (!canWork) throw new Error("enc");
     say(it, hint ? "Looking at that place…" : "Looking for every star…"); let last = 0;
-    const V = it.V || (it.V = await openVideo(it.file)), breathe = () => performance.now() - last > 40 ? new Promise(r => setTimeout(() => { last = performance.now(); r(); })) : null;
+    const V = it.V || (it.V = await openVideo(it.file)), breathe = () => !document.hidden && performance.now() - last > 40 ? new Promise(r => setTimeout(() => { last = performance.now(); r(); })) : null;
     if (!it.w) { it.w = V.w; it.h = V.h; const v = it.q(".before"); v.src = it.url = URL.createObjectURL(it.file);
       const st = it.q(".stage"); st.hidden = false; st.style.aspectRatio = it.w + "/" + it.h; st.style.width = `min(100%, calc(64vh * ${(it.w / it.h).toFixed(4)}))`; const f = asFrame(V.first, 0, 0); it.A = it.B = copyOf(f, it.w, it.h); f.close(); fit(it); draw(it, full(it), true); if (play) it.li.scrollIntoView({ block: "center", behavior: "smooth" }); }
     if (hint) { cancelAnimationFrame(it.raf); it.raf = 0; it.q(".after").pause(); it.q(".before").pause(); }
@@ -659,7 +659,7 @@ async function work(it, hint, play){
     for (let i = 0; i < V.n; i++) { const v = at(i).reduce((a, p) => a + (p.s > 0.12 ? 1 + p.s * p.k : 0), 0); if (v > best + 0.05) { best = v; it.showAt = i; } }
     it.views = at(it.showAt).filter(p => p.s > 0.12 || !p.s).map(p => ({ x: p.cx, y: p.cy, size: 48 * p.k })); if (!it.views.length) it.views = [{ x: it.w / 2, y: it.h / 2, size: 48 }];
     const xs = it.views.flatMap(v => [v.x - v.size, v.x + v.size]), ys = it.views.flatMap(v => [v.y - v.size, v.y + v.size]), x1 = Math.min(...xs), x2 = Math.max(...xs), y1 = Math.min(...ys), y2 = Math.max(...ys); it.view = { x: (x1 + x2) / 2, y: (y1 + y2) / 2, size: Math.max(x2 - x1, y2 - y1) * 1.7 };
-    say(it, `Taking off ${n === 1 ? "the star" : n + " stars"}… keep this page open.`);
+    say(it, `Taking off ${n === 1 ? "the star" : n + " stars"}… you can switch tabs, just don't close this one.`);
     it.out = await writeClean(V, P, it.showAt, (f, before) => { it[before ? "A" : "B"] = copyOf(f, it.w, it.h); if (before) { fit(it); videos(it, false); draw(it, full(it), true); tag(it, "Before"); } }, p => bar(it, 0.6 + p * 0.4));
     bar(it, null); it.q(".actions").hidden = false; it.q(".sound").hidden = !it.out.sound; it.good = n === 1 ? "1 star removed" : n + " stars removed";
     say(it, it.good + ". " + (it.out.soundLost ? "This video's sound could not be copied. " : it.out.sound ? "Sound kept as it was. " : "") + "Press and hold the video to see it before. Still see a star? Tap it.", it.out.soundLost ? "warn" : "ok");
@@ -746,6 +746,30 @@ function wire(it){
   it.q(".sound").addEventListener("click", () => { a.muted = !a.muted; it.q(".sound").textContent = a.muted ? "Sound on" : "Sound off"; if (!a.muted) for (const o of items) if (o !== it) { o.q(".after").muted = true; o.q(".sound").textContent = "Sound on"; } });
   new ResizeObserver(() => { if (it.v && !it.raf) { fit(it); draw(it, it.v, !it.done); } }).observe(st);
 }
+// ---- Background me bhi kaam chalta rahe ----
+let audioCtx = null, wake = null, asking = false, wasWorking = false;
+const working = () => items.some(i => i.busy || (i.queued && !i.cancelled));
+function startAudio(){ // bahut dheemi awaaz, taaki browser tab ko na sulaye
+  if (audioCtx) { audioCtx.resume(); return; }
+  const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+  audioCtx = new C();
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.frequency.value = 30; g.gain.value = 0.001;
+  o.connect(g).connect(audioCtx.destination); o.start();
+}
+["pointerdown", "change", "drop"].forEach(t => document.addEventListener(t, startAudio));
+setInterval(async () => {
+  const now = working();
+  if (now) {
+    if (!wake && !asking && !document.hidden && navigator.wakeLock) { asking = true; try { wake = await navigator.wakeLock.request("screen"); wake.onrelease = () => wake = null; } catch {} asking = false; }
+  } else {
+    audioCtx?.suspend(); wake?.release(); wake = null;
+    if (wasWorking && document.hidden) document.title = "✅ Video ready";
+  }
+  wasWorking = now;
+}, 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !working()) document.title = "Gemini Star Remover Pro"; });
+
 window.addEventListener("beforeunload", e => { if (items.some(i => i.busy)) e.preventDefault(); });
 </script>
 </body>
